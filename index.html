@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JFT-Basic 模擬試験</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        body {
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f9f9f9;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        .question-block {
+            background-color: #fff;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .question-text {
+            font-weight: bold;
+            margin-bottom: 15px;
+            font-size: 1.1em;
+        }
+        .options label {
+            display: block;
+            margin-bottom: 10px;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 4px;
+            transition: background-color 0.2s;
+        }
+        .options label:hover {
+            background-color: #f0f8ff;
+        }
+        .feedback {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 5px;
+            background-color: #f8f9fa;
+            border-left: 5px solid #ccc;
+        }
+        .feedback p {
+            margin: 5px 0;
+        }
+        .correct-mark {
+            color: #27ae60;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+        .incorrect-mark {
+            color: #e74c3c;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+        #submit-btn {
+            display: block;
+            width: 100%;
+            padding: 15px;
+            font-size: 1.2em;
+            color: #fff;
+            background-color: #3498db;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: background-color 0.3s;
+        }
+        #submit-btn:hover {
+            background-color: #2980b9;
+        }
+        #submit-btn:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+        #result-summary {
+            text-align: center;
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: none;
+        }
+        .accuracy {
+            font-size: 2em;
+            font-weight: bold;
+            color: #e67e22;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>JFT-Basic 模擬試験</h1>
+    <div id="loading">問題データを読み込んでいます...</div>
+    <div id="quiz-container"></div>
+    <button id="submit-btn" style="display: none;">採点する</button>
+    <div id="result-summary"></div>
+
+    <script>
+        // CSVファイルのパス（先ほど保存したファイル名に合わせて変更してください）
+        const csvPath = 'data/quiz.csv';
+        let quizData = [];
+
+        // Papa Parseを使ってCSVを読み込む
+        Papa.parse(csvPath, {
+            download: true,
+            header: true,
+            skipEmptyLines: true,
+            complete: function(results) {
+                quizData = results.data;
+                document.getElementById('loading').style.display = 'none';
+                renderQuiz();
+            },
+            error: function(err) {
+                document.getElementById('loading').innerText = '問題の読み込みに失敗しました。ファイルパスを確認してください。';
+                console.error(err);
+            }
+        });
+
+        // 問題を画面に描画する関数
+        function renderQuiz() {
+            const container = document.getElementById('quiz-container');
+            
+            quizData.forEach((row, index) => {
+                const questionDiv = document.createElement('div');
+                questionDiv.className = 'question-block';
+
+                // 問題文
+                const questionText = document.createElement('div');
+                questionText.className = 'question-text';
+                questionText.innerText = `問${index + 1}. ${row['問題']}`;
+                questionDiv.appendChild(questionText);
+
+                // 選択肢
+                const optionsDiv = document.createElement('div');
+                optionsDiv.className = 'options';
+                
+                for (let i = 1; i <= 4; i++) {
+                    const label = document.createElement('label');
+                    const radio = document.createElement('input');
+                    radio.type = 'radio';
+                    radio.name = `q-${index}`;
+                    radio.value = i;
+                    
+                    label.appendChild(radio);
+                    label.appendChild(document.createTextNode(` ${row[`選択肢${i}`]}`));
+                    optionsDiv.appendChild(label);
+                }
+                questionDiv.appendChild(optionsDiv);
+
+                // フィードバック領域（初期状態は非表示）
+                const feedbackDiv = document.createElement('div');
+                feedbackDiv.id = `feedback-${index}`;
+                feedbackDiv.className = 'feedback';
+                feedbackDiv.style.display = 'none';
+                questionDiv.appendChild(feedbackDiv);
+
+                container.appendChild(questionDiv);
+            });
+
+            // 採点ボタンを表示
+            document.getElementById('submit-btn').style.display = 'block';
+        }
+
+        // 採点ボタンのクリックイベント
+        document.getElementById('submit-btn').addEventListener('click', function() {
+            let correctCount = 0;
+            const totalQuestions = quizData.length;
+
+            quizData.forEach((row, index) => {
+                const selectedOption = document.querySelector(`input[name="q-${index}"]:checked`);
+                const feedbackDiv = document.getElementById(`feedback-${index}`);
+                const correctAnswer = row['正答'];
+                const correctText = row[`選択肢${correctAnswer}`];
+                
+                feedbackDiv.style.display = 'block';
+                
+                // ラジオボタンを無効化（再選択防止）
+                const radios = document.querySelectorAll(`input[name="q-${index}"]`);
+                radios.forEach(r => r.disabled = true);
+
+                if (selectedOption) {
+                    if (selectedOption.value === correctAnswer) {
+                        correctCount++;
+                        feedbackDiv.style.borderLeftColor = '#27ae60';
+                        feedbackDiv.innerHTML = `<p class="correct-mark">⭕ 正解</p>`;
+                    } else {
+                        feedbackDiv.style.borderLeftColor = '#e74c3c';
+                        feedbackDiv.innerHTML = `<p class="incorrect-mark">❌ 不正解（あなたの回答: 選択肢${selectedOption.value}）</p>`;
+                    }
+                } else {
+                    feedbackDiv.style.borderLeftColor = '#e74c3c';
+                    feedbackDiv.innerHTML = `<p class="incorrect-mark">❌ 未回答</p>`;
+                }
+
+                // 正答と解説を表示
+                feedbackDiv.innerHTML += `
+                    <p><strong>正答：</strong> ${correctAnswer}. ${correctText}</p>
+                    <p><strong>解説：</strong> ${row['解説']}</p>
+                `;
+            });
+
+            // ボタンを無効化して結果サマリーを表示
+            this.disabled = true;
+            this.innerText = '採点完了';
+
+            const accuracy = Math.round((correctCount / totalQuestions) * 100);
+            const summaryDiv = document.getElementById('result-summary');
+            summaryDiv.style.display = 'block';
+            summaryDiv.innerHTML = `
+                <h2>採点結果</h2>
+                <p>${totalQuestions}問中 <strong>${correctCount}問</strong> 正解しました。</p>
+                <div class="accuracy">正答率: ${accuracy}%</div>
+            `;
+
+            // 結果サマリーまでスクロール
+            summaryDiv.scrollIntoView({ behavior: 'smooth' });
+        });
+    </script>
+</body>
+</html>
